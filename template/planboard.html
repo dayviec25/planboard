@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>planboard</title>
+<style>
+  /* ------------------------------------------------------------------ */
+  /* THEME TOKENS — the agent maps the host project's design system here */
+  /* ------------------------------------------------------------------ */
+  :root {
+    --pb-bg:        #0f1115;
+    --pb-surface:   #171a21;
+    --pb-surface-2: #1f232d;
+    --pb-fg:        #e7e9ee;
+    --pb-muted:     #9aa3b2;
+    --pb-primary:   #6c8cff;
+    --pb-primary-fg:#0f1115;
+    --pb-border:    #2a2f3a;
+    --pb-good:      #4ade80;
+    --pb-bad:       #f87171;
+    --pb-radius:    12px;
+    --pb-gap:       16px;
+    --pb-font:      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --pb-mono:      ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--pb-bg);
+    color: var(--pb-fg);
+    font-family: var(--pb-font);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .pb-wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 96px; }
+
+  header.pb-head { margin-bottom: 28px; }
+  .pb-title { font-size: 26px; font-weight: 700; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .pb-sub   { color: var(--pb-muted); margin: 0; font-size: 15px; }
+
+  .pb-decision { margin: 28px 0; }
+  .pb-decision-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .pb-decision-title { font-size: 18px; font-weight: 650; margin: 0; }
+  .pb-decision-q { color: var(--pb-muted); font-size: 14px; margin: 0; }
+  .pb-badge {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--pb-muted); border: 1px solid var(--pb-border);
+    padding: 2px 8px; border-radius: 999px;
+  }
+
+  .pb-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--pb-gap); }
+
+  .pb-card {
+    background: var(--pb-surface);
+    border: 1.5px solid var(--pb-border);
+    border-radius: var(--pb-radius);
+    padding: 16px;
+    cursor: pointer;
+    transition: border-color .12s ease, transform .12s ease, background .12s ease;
+    position: relative;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .pb-card:hover { border-color: var(--pb-muted); transform: translateY(-1px); }
+  .pb-card.selected { border-color: var(--pb-primary); background: var(--pb-surface-2); }
+  .pb-card.selected::after {
+    content: "✓"; position: absolute; top: 12px; right: 14px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--pb-primary); color: var(--pb-primary-fg);
+    display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  }
+
+  .pb-card-title { font-size: 16px; font-weight: 650; margin: 0; padding-right: 28px; }
+  .pb-card-summary { color: var(--pb-muted); font-size: 14px; margin: 0; }
+
+  .pb-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pb-tag {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--pb-border); color: var(--pb-muted);
+  }
+
+  .pb-proscons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 2px; }
+  .pb-proscons h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .pb-pros h4 { color: var(--pb-good); }
+  .pb-cons h4 { color: var(--pb-bad); }
+  .pb-proscons ul { margin: 0; padding-left: 16px; font-size: 13px; color: var(--pb-fg); }
+  .pb-proscons li { margin: 2px 0; }
+
+  .pb-comment {
+    margin-top: 8px;
+    width: 100%;
+    background: var(--pb-bg);
+    border: 1px solid var(--pb-border);
+    border-radius: 8px;
+    color: var(--pb-fg);
+    font-family: var(--pb-font);
+    font-size: 13px;
+    padding: 8px 10px;
+    resize: vertical;
+    min-height: 38px;
+  }
+  .pb-comment::placeholder { color: var(--pb-muted); }
+  .pb-comment:focus { outline: none; border-color: var(--pb-primary); }
+
+  /* sticky action bar */
+  .pb-bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: var(--pb-surface);
+    border-top: 1px solid var(--pb-border);
+    padding: 12px 20px;
+  }
+  .pb-bar-inner { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+  .pb-status { color: var(--pb-muted); font-size: 13px; flex: 1; }
+  .pb-btn {
+    background: var(--pb-primary); color: var(--pb-primary-fg);
+    border: none; border-radius: 8px; padding: 10px 18px;
+    font-weight: 650; font-size: 14px; cursor: pointer; font-family: var(--pb-font);
+  }
+  .pb-btn:hover { filter: brightness(1.06); }
+  .pb-btn.secondary { background: transparent; color: var(--pb-fg); border: 1px solid var(--pb-border); }
+
+  .pb-export { margin-top: 22px; }
+  .pb-export[hidden] { display: none; }
+  .pb-export label { display: block; font-size: 13px; color: var(--pb-muted); margin-bottom: 6px; }
+  .pb-export textarea {
+    width: 100%; min-height: 180px;
+    background: var(--pb-bg); color: var(--pb-fg);
+    border: 1px solid var(--pb-border); border-radius: var(--pb-radius);
+    font-family: var(--pb-mono); font-size: 12.5px; padding: 12px; resize: vertical;
+  }
+</style>
+</head>
+<body>
+<div class="pb-wrap">
+  <header class="pb-head">
+    <h1 class="pb-title" id="pb-board-title">Planboard</h1>
+    <p class="pb-sub" id="pb-board-sub">Pick one option per decision, leave comments on anything, then export your feedback.</p>
+  </header>
+
+  <main id="pb-root"></main>
+
+  <section class="pb-export" id="pb-export" hidden>
+    <label for="pb-output">Feedback JSON — copied to your clipboard. Paste it back to the agent, or save it as <code>.planboard/feedback.json</code>.</label>
+    <textarea id="pb-output" readonly></textarea>
+  </section>
+</div>
+
+<div class="pb-bar">
+  <div class="pb-bar-inner">
+    <span class="pb-status" id="pb-status"></span>
+    <button class="pb-btn secondary" id="pb-clear" type="button">Clear</button>
+    <button class="pb-btn" id="pb-export-btn" type="button">Export feedback</button>
+  </div>
+</div>
+
+<script>
+  /* ------------------------------------------------------------------ */
+  /* PLANBOARD_DATA — the agent replaces this with the real plan.       */
+  /* Each decision = one question; each option = one selectable card.   */
+  /* ------------------------------------------------------------------ */
+  const PLANBOARD_DATA = {
+    title: "Plan: <feature name>",
+    subtitle: "Pick one option per decision, comment on anything that needs a note, then export.",
+    decisions: [
+      {
+        id: "storage",
+        title: "Data storage",
+        question: "How should we persist the new records?",
+        badge: "decision 1",
+        options: [
+          {
+            id: "storage-sql",
+            title: "Relational (Postgres)",
+            summary: "Add a table to the existing Postgres instance.",
+            tags: ["effort: low", "risk: low"],
+            pros: ["Reuses existing infra", "Strong querying & joins"],
+            cons: ["Schema migrations needed"]
+          },
+          {
+            id: "storage-kv",
+            title: "Key-value store",
+            summary: "Use a managed KV store for simple lookups.",
+            tags: ["effort: medium", "risk: medium"],
+            pros: ["Very fast reads", "Trivial scaling"],
+            cons: ["No relational queries", "New dependency"]
+          }
+        ]
+      },
+      {
+        id: "rollout",
+        title: "Rollout strategy",
+        question: "How do we ship this to users?",
+        badge: "decision 2",
+        options: [
+          {
+            id: "rollout-flag",
+            title: "Behind a feature flag",
+            summary: "Ship dark, enable per cohort.",
+            tags: ["effort: low", "risk: low"],
+            pros: ["Safe gradual rollout", "Easy rollback"],
+            cons: ["Flag cleanup later"]
+          },
+          {
+            id: "rollout-big-bang",
+            title: "Full release",
+            summary: "Ship to everyone at once.",
+            tags: ["effort: low", "risk: high"],
+            pros: ["Simplest path", "No flag plumbing"],
+            cons: ["Hard to roll back", "Wider blast radius"]
+          }
+        ]
+      }
+    ]
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Render + interaction (vanilla JS, no dependencies)                 */
+  /* ------------------------------------------------------------------ */
+  const state = { decisions: {}, comments: {} };
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function renderList(items, cls) {
+    const ul = el("ul");
+    (items || []).forEach(function (it) { ul.appendChild(el("li", null, it)); });
+    return ul;
+  }
+
+  function render() {
+    document.getElementById("pb-board-title").textContent = PLANBOARD_DATA.title || "Planboard";
+    if (PLANBOARD_DATA.subtitle) {
+      document.getElementById("pb-board-sub").textContent = PLANBOARD_DATA.subtitle;
+    }
+
+    const root = document.getElementById("pb-root");
+    root.innerHTML = "";
+
+    (PLANBOARD_DATA.decisions || []).forEach(function (decision) {
+      const section = el("section", "pb-decision");
+
+      const head = el("div", "pb-decision-head");
+      head.appendChild(el("h2", "pb-decision-title", decision.title));
+      if (decision.question) head.appendChild(el("p", "pb-decision-q", decision.question));
+      if (decision.badge) head.appendChild(el("span", "pb-badge", decision.badge));
+      section.appendChild(head);
+
+      const grid = el("div", "pb-cards");
+      (decision.options || []).forEach(function (opt) {
+        const card = el("div", "pb-card");
+        card.dataset.decision = decision.id;
+        card.dataset.option = opt.id;
+
+        card.appendChild(el("h3", "pb-card-title", opt.title));
+        if (opt.summary) card.appendChild(el("p", "pb-card-summary", opt.summary));
+
+        if (opt.tags && opt.tags.length) {
+          const tags = el("div", "pb-tags");
+          opt.tags.forEach(function (t) { tags.appendChild(el("span", "pb-tag", t)); });
+          card.appendChild(tags);
+        }
+
+        if ((opt.pros && opt.pros.length) || (opt.cons && opt.cons.length)) {
+          const pc = el("div", "pb-proscons");
+          const pros = el("div", "pb-pros");
+          pros.appendChild(el("h4", null, "Pros"));
+          pros.appendChild(renderList(opt.pros, "pros"));
+          const cons = el("div", "pb-cons");
+          cons.appendChild(el("h4", null, "Cons"));
+          cons.appendChild(renderList(opt.cons, "cons"));
+          pc.appendChild(pros);
+          pc.appendChild(cons);
+          card.appendChild(pc);
+        }
+
+        // per-card comment box
+        const comment = document.createElement("textarea");
+        comment.className = "pb-comment";
+        comment.placeholder = "Add a comment on this option (optional)…";
+        comment.addEventListener("click", function (e) { e.stopPropagation(); });
+        comment.addEventListener("input", function () {
+          if (comment.value.trim()) state.comments[opt.id] = comment.value.trim();
+          else delete state.comments[opt.id];
+        });
+        card.appendChild(comment);
+
+        card.addEventListener("click", function () { select(decision.id, opt.id, grid, card); });
+        grid.appendChild(card);
+      });
+
+      section.appendChild(grid);
+      root.appendChild(section);
+    });
+
+    updateStatus();
+  }
+
+  function select(decisionId, optionId, grid, card) {
+    state.decisions[decisionId] = optionId;
+    grid.querySelectorAll(".pb-card").forEach(function (c) { c.classList.remove("selected"); });
+    card.classList.add("selected");
+    updateStatus();
+  }
+
+  function updateStatus() {
+    const total = (PLANBOARD_DATA.decisions || []).length;
+    const chosen = Object.keys(state.decisions).length;
+    const commented = Object.keys(state.comments).length;
+    let msg = chosen + " / " + total + " decisions selected";
+    if (commented) msg += " · " + commented + " comment" + (commented === 1 ? "" : "s");
+    document.getElementById("pb-status").textContent = msg;
+  }
+
+  function exportFeedback() {
+    const payload = JSON.stringify(
+      { decisions: state.decisions, comments: state.comments },
+      null,
+      2
+    );
+    const out = document.getElementById("pb-output");
+    out.value = payload;
+    document.getElementById("pb-export").hidden = false;
+    out.focus();
+    out.select();
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload).catch(function () { /* clipboard may be blocked; textarea still has it */ });
+    } else {
+      try { document.execCommand("copy"); } catch (e) { /* no-op */ }
+    }
+    out.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function clearAll() {
+    state.decisions = {};
+    state.comments = {};
+    document.getElementById("pb-export").hidden = true;
+    render();
+  }
+
+  document.getElementById("pb-export-btn").addEventListener("click", exportFeedback);
+  document.getElementById("pb-clear").addEventListener("click", clearAll);
+  render();
+</script>
+</body>
+</html>
